@@ -1,9 +1,13 @@
-/* QR code symbols for a page: the Go package's Encode, function for function,
-   which its tests hold this file to. qr.encode(text) is the symbol of text's
-   UTF-8 bytes as rows of modules, true for dark, without the quiet zone four
-   modules wide that a reader needs around it; null past 213 bytes. */
+/* QR code symbols for a page: the Go package's Encode and SVG, function for
+   function, which its tests hold this file to. qr.encode(text) is the symbol of
+   text's UTF-8 bytes as rows of modules, true for dark, without the quiet zone
+   four modules wide that a reader needs around it; null past 213 bytes.
+   qr.svg(rows, backdrop) draws one as an SVG document's markup. */
 const qr = (() => {
     'use strict';
+
+    // The light margin a reader needs around a symbol, in modules.
+    const quiet = 4;
 
     // Error correction codewords a block, and blocks, at level M in versions 1 to 10.
     const eccLen = [10, 16, 26, 18, 24, 16, 18, 22, 22, 26];
@@ -38,6 +42,33 @@ const qr = (() => {
         }
         mask(s, best);
         return s.dark;
+    }
+
+    // A symbol as an SVG document in modules: its dark modules as one black path on
+    // white, with the quiet zone around them. A backdrop is SVG markup in the same
+    // units, the symbol spanning 0 to rows.length, drawn under the dark modules at 30%
+    // over the white: a picture shows pale in the light modules, never dark enough for
+    // a reader to take for a dark one.
+    function svg(rows, backdrop = '') {
+        const side = rows.length + 2 * quiet;
+        return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-${quiet} -${quiet} ${side} ${side}">`
+            + `<rect x="-${quiet}" y="-${quiet}" width="${side}" height="${side}" fill="#fff"/>`
+            + (backdrop ? `<g opacity="0.3">${backdrop}</g>` : '')
+            + `<path fill="#000" shape-rendering="crispEdges" d="${path(rows)}"/></svg>`;
+    }
+
+    // The dark modules as path data: a rectangle for each run of them in a row.
+    function path(rows) {
+        let d = '';
+        rows.forEach((row, y) => {
+            for (let x = 0; x < row.length; x++) {
+                if (!row[x]) continue;
+                const from = x;
+                while (x + 1 < row.length && row[x + 1]) x++;
+                d += `M${from} ${y}h${x - from + 1}v1H${from}z`;
+            }
+        });
+        return d;
     }
 
     const capacity = ver => Math.floor((dataLen(ver) * 8 - 4 - countBits(ver)) / 8);
@@ -279,5 +310,5 @@ const qr = (() => {
         return (h[0] >= 4 * n && h[6] >= n ? 1 : 0) + (h[6] >= 4 * n && h[0] >= n ? 1 : 0);
     }
 
-    return { encode };
+    return { encode, svg };
 })();

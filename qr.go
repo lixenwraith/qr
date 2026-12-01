@@ -1,13 +1,20 @@
 // Package qr encodes text as a QR code symbol (ISO/IEC 18004) in byte mode at
 // error correction level M, in the smallest of versions 1 to 10 that holds it,
-// under the mask the standard's penalty rules choose. web/qr.js is the same
-// encoder for a page, function for function; the tests hold it to this one.
+// under the mask the standard's penalty rules choose, and draws one as SVG.
+// web/qr.js is the same for a page, function for function; the tests hold it to this.
 package qr
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
 
 // MaxLen is the most bytes a symbol holds: version 10 at level M.
 const MaxLen = 213
+
+// quiet is the light margin a reader needs around a symbol, in modules.
+const quiet = 4
 
 // ErrTooLong refuses text longer than MaxLen bytes.
 var ErrTooLong = errors.New("qr: text longer than 213 bytes")
@@ -52,6 +59,41 @@ func Encode(text string) ([][]bool, error) {
 	}
 	s.mask(best)
 	return s.dark, nil
+}
+
+// SVG draws a symbol, as Encode returns it, as an SVG document in modules: its dark
+// modules as one black path on white, with the quiet zone around them. A backdrop is
+// SVG markup in the same units, the symbol spanning 0 to len(rows), drawn under the
+// dark modules at 30% over the white: a picture shows pale in the light modules, never
+// dark enough for a reader to take for a dark one.
+func SVG(rows [][]bool, backdrop string) string {
+	side := len(rows) + 2*quiet
+	var b strings.Builder
+	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-%d -%d %d %d">`, quiet, quiet, side, side)
+	fmt.Fprintf(&b, `<rect x="-%d" y="-%d" width="%d" height="%d" fill="#fff"/>`, quiet, quiet, side, side)
+	if backdrop != "" {
+		b.WriteString(`<g opacity="0.3">` + backdrop + `</g>`)
+	}
+	b.WriteString(`<path fill="#000" shape-rendering="crispEdges" d="` + path(rows) + `"/></svg>`)
+	return b.String()
+}
+
+// path is the dark modules as path data: a rectangle for each run of them in a row.
+func path(rows [][]bool) string {
+	var b strings.Builder
+	for y, row := range rows {
+		for x := 0; x < len(row); x++ {
+			if !row[x] {
+				continue
+			}
+			from := x
+			for x+1 < len(row) && row[x+1] {
+				x++
+			}
+			fmt.Fprintf(&b, "M%d %dh%dv1H%dz", from, y, x-from+1, from)
+		}
+	}
+	return b.String()
 }
 
 // capacity is the most bytes version ver holds.
